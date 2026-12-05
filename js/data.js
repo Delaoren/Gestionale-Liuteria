@@ -917,9 +917,100 @@ const defaultData = {
         noleggio: []
     };
 
+const PENDING_OPS_KEY = 'atelier_liuteria_pending_ops_v1';
+const SYNC_META_KEY = 'atelier_liuteria_sync_meta_v1';
+
 class DataStore {
     constructor() {
+        this._isSyncingFromRemote = false;
+        this._lastSyncAt = 0;
+        this._syncInFlight = null;
         this.data = this.loadData();
+    }
+
+    _readJsonStorage(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+            return fallback;
+        }
+    }
+
+    _writeJsonStorage(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+            // ignore quota/private mode errors
+        }
+    }
+
+    _getPendingOps() {
+        const ops = this._readJsonStorage(PENDING_OPS_KEY, null);
+        if (!ops || typeof ops !== 'object') return { upserts: {}, deletes: {} };
+        return {
+            upserts: ops.upserts && typeof ops.upserts === 'object' ? ops.upserts : {},
+            deletes: ops.deletes && typeof ops.deletes === 'object' ? ops.deletes : {}
+        };
+    }
+
+    _markPendingUpsert(collection, id) {
+        if (!collection || !id) return;
+        const ops = this._getPendingOps();
+        if (!ops.upserts[collection]) ops.upserts[collection] = {};
+        ops.upserts[collection][id] = true;
+        if (ops.deletes[collection]) delete ops.deletes[collection][id];
+        this._writeJsonStorage(PENDING_OPS_KEY, ops);
+    }
+
+    _clearPendingUpsert(collection, id) {
+        if (!collection || !id) return;
+        const ops = this._getPendingOps();
+        if (ops.upserts[collection] && ops.upserts[collection][id]) {
+            delete ops.upserts[collection][id];
+            this._writeJsonStorage(PENDING_OPS_KEY, ops);
+        }
+    }
+
+    _markPendingDelete(collection, id) {
+        if (!collection || !id) return;
+        const ops = this._getPendingOps();
+        if (!ops.deletes[collection]) ops.deletes[collection] = {};
+        ops.deletes[collection][id] = true;
+        if (ops.upserts[collection]) delete ops.upserts[collection][id];
+        this._writeJsonStorage(PENDING_OPS_KEY, ops);
+    }
+
+    _clearPendingDelete(collection, id) {
+        if (!collection || !id) return;
+        const ops = this._getPendingOps();
+        if (ops.deletes[collection] && ops.deletes[collection][id]) {
+            delete ops.deletes[collection][id];
+            this._writeJsonStorage(PENDING_OPS_KEY, ops);
+        }
+    }
+
+    isPendingUpsert(collection, id) {
+        const ops = this._getPendingOps();
+        return Boolean(ops.upserts[collection] && ops.upserts[collection][id]);
+    }
+
+    isPendingDelete(collection, id) {
+        const ops = this._getPendingOps();
+        return Boolean(ops.deletes[collection] && ops.deletes[collection][id]);
+    }
+
+    _hasSyncedCollection(collection) {
+        const meta = this._readJsonStorage(SYNC_META_KEY, {});
+        return Boolean(meta && meta[collection]);
+    }
+
+    _markCollectionSynced(collection) {
+        const meta = this._readJsonStorage(SYNC_META_KEY, {});
+        if (!meta[collection]) {
+            meta[collection] = true;
+            this._writeJsonStorage(SYNC_META_KEY, meta);
+        }
     }
 
     loadData() {
@@ -1065,6 +1156,7 @@ class DataStore {
         }
         const stamped = { ...item, updatedAt: item.updatedAt || new Date().toISOString() };
         this.data[collection].unshift(stamped);
+        if (stamped.id) this._markPendingUpsert(collection, stamped.id);
         this.saveData();
         this.upsertToMongo(collection, stamped);
         if (window.appController && window.appController.updateHeaderStats) {
@@ -1081,6 +1173,7 @@ class DataStore {
                 ...updatedFields,
                 updatedAt: new Date().toISOString()
             };
+            this._markPendingUpsert(collection, id);
             this.saveData();
             this.upsertToMongo(collection, this.data[collection][index]);
             if (window.appController && window.appController.updateHeaderStats) {
@@ -1094,6 +1187,7 @@ class DataStore {
     removeItem(collection, id) {
         if (!this.data[collection]) return false;
         this.data[collection] = this.data[collection].filter(item => item.id !== id);
+        if (id) this._markPendingDelete(collection, id);
         this.saveData();
         this.deleteFromMongo(collection, id);
         if (window.appController && window.appController.updateHeaderStats) {
@@ -1107,44 +1201,78 @@ class DataStore {
     }
 
     async syncCollectionToMongo(collection) {
-        if (!this.data || !this.data[collection]) return;
+        if (!this.data || !this.data[collection]) return false;
         try {
-            await fetch(`/api/db/${encodeURIComponent(collection)}/sync`, {
+            const res = await fetch(`/api/db/${encodeURIComponent(collection)}/sync`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ items: this.data[collection] })
             });
+            return Boolean(res && res.ok);
         } catch (e) {
             // Modalità offline / statica
+            return false;
         }
     }
 
     async upsertToMongo(collection, item) {
-        if (!item) return;
+        if (!item) return false;
         try {
-            await fetch(`/api/db/${encodeURIComponent(collection)}/upsert`, {
+            const res = await fetch(`/api/db/${encodeURIComponent(collection)}/upsert`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ item })
             });
+            if (res && res.ok && item.id) {
+                this._clearPendingUpsert(collection, item.id);
+                return true;
+            }
         } catch (e) {
             // Modalità offline / statica
         }
+        return false;
     }
 
     async deleteFromMongo(collection, id) {
-        if (!id) return;
+        if (!id) return false;
         try {
-            await fetch(`/api/db/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`, {
+            const res = await fetch(`/api/db/${encodeURIComponent(collection)}/${encodeURIComponent(id)}`, {
                 method: 'DELETE'
             });
+            if (res && res.ok) {
+                this._clearPendingDelete(collection, id);
+                return true;
+            }
         } catch (e) {
             // Modalità offline / statica
         }
+        return false;
     }
 
-    async syncFromMongo() {
+    async syncFromMongo(options = {}) {
+        const maxAgeMs = typeof options.maxAgeMs === 'number' ? options.maxAgeMs : 0;
+        if (maxAgeMs > 0 && this._lastSyncAt && (Date.now() - this._lastSyncAt) < maxAgeMs) {
+            return true;
+        }
+        if (this._syncInFlight) {
+            return this._syncInFlight;
+        }
+        this._syncInFlight = this._runSyncFromMongo().finally(() => {
+            this._syncInFlight = null;
+        });
+        return this._syncInFlight;
+    }
+
+    async _runSyncFromMongo() {
         try {
+            // 1. Inoltra eventuali cancellazioni pendenti fatte offline
+            const pendingBefore = this._getPendingOps();
+            for (const col of Object.keys(pendingBefore.deletes)) {
+                for (const delId of Object.keys(pendingBefore.deletes[col] || {})) {
+                    await this.deleteFromMongo(col, delId);
+                }
+            }
+
             const res = await fetch('/api/db/all');
             if (!res.ok) return false;
             const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -1152,17 +1280,34 @@ class DataStore {
             const payload = await res.json();
             if (!payload || !payload.mongo || !payload.data) return false;
 
+            this._lastSyncAt = Date.now();
             const remote = payload.data;
             let changed = false;
 
-            Object.keys(this.data).forEach(key => {
-                if (Array.isArray(remote[key]) && remote[key].length > 0) {
-                    const localArr = Array.isArray(this.data[key]) ? this.data[key] : [];
+            const allKeys = new Set([...Object.keys(this.data || {}), ...Object.keys(remote || {})]);
+
+            allKeys.forEach(key => {
+                const localVal = this.data[key];
+                const remoteVal = remote[key];
+
+                if (Array.isArray(remoteVal)) {
+                    const localArr = Array.isArray(localVal) ? localVal : [];
+
+                    // Prima inizializzazione di MongoDB se la collezione remota è vuota e non è mai stata sincronizzata
+                    if (remoteVal.length === 0 && !this._hasSyncedCollection(key)) {
+                        if (localArr.length > 0) {
+                            this.syncCollectionToMongo(key);
+                        }
+                        this._markCollectionSynced(key);
+                        return;
+                    }
+
+                    this._markCollectionSynced(key);
                     const localById = new Map(localArr.filter(x => x && x.id).map(x => [x.id, x]));
                     const merged = [];
                     const seenIds = new Set();
 
-                    remote[key].forEach(remItem => {
+                    remoteVal.forEach(remItem => {
                         if (!remItem || !remItem.id) {
                             merged.push(remItem);
                             return;
@@ -1172,10 +1317,18 @@ class DataStore {
                             changed = true;
                             return;
                         }
+                        if (this.isPendingDelete(key, remItem.id)) {
+                            this.deleteFromMongo(key, remItem.id);
+                            changed = true;
+                            return;
+                        }
+
                         seenIds.add(remItem.id);
                         const locItem = localById.get(remItem.id);
-                        if (locItem && locItem.updatedAt && remItem.updatedAt && new Date(locItem.updatedAt) > new Date(remItem.updatedAt)) {
-                            // Il record locale è più recente: mantieni il locale e aggiorna MongoDB
+                        const locTime = locItem && locItem.updatedAt ? new Date(locItem.updatedAt).getTime() : 0;
+                        const remTime = remItem.updatedAt ? new Date(remItem.updatedAt).getTime() : 0;
+
+                        if (locItem && (this.isPendingUpsert(key, remItem.id) || (locTime > remTime && locTime > 0))) {
                             merged.push(locItem);
                             this.upsertToMongo(key, locItem);
                         } else {
@@ -1186,27 +1339,38 @@ class DataStore {
                         }
                     });
 
-                    // Conserva eventuali elementi locali creati offline non ancora su MongoDB
+                    // Conserva SOLO gli elementi creati/modificati offline non ancora confermati dal server.
+                    // Gli elementi assenti dal server senza pendingUpsert sono stati eliminati sul server -> rimuovili anche in locale.
                     localArr.forEach(locItem => {
-                        if (locItem && locItem.id && !seenIds.has(locItem.id) && locItem.updatedAt) {
+                        if (!locItem || !locItem.id || seenIds.has(locItem.id)) return;
+                        if (this.isPendingUpsert(key, locItem.id)) {
                             merged.unshift(locItem);
                             this.upsertToMongo(key, locItem);
+                        } else {
+                            changed = true;
                         }
                     });
 
-                    this.data[key] = merged;
-                } else if (!Array.isArray(this.data[key]) && remote[key] && typeof remote[key] === 'object') {
-                    const locTs = this.data[key] && this.data[key].updatedAt ? new Date(this.data[key].updatedAt).getTime() : 0;
-                    const remTs = remote[key].updatedAt ? new Date(remote[key].updatedAt).getTime() : 0;
-                    if (locTs > remTs && locTs > 0) {
-                        this.syncCollectionToMongo(key);
-                    } else {
-                        this.data[key] = { ...this.data[key], ...remote[key] };
+                    if (localArr.length !== merged.length) {
                         changed = true;
                     }
-                } else if ((Array.isArray(this.data[key]) && this.data[key].length > 0) || (!Array.isArray(this.data[key]) && this.data[key])) {
-                    // Collezioni presenti solo in locale: inizializza MongoDB
-                    this.syncCollectionToMongo(key);
+                    this.data[key] = merged;
+                } else if (remoteVal && typeof remoteVal === 'object' && !Array.isArray(remoteVal)) {
+                    const baseLocal = (localVal && typeof localVal === 'object' && !Array.isArray(localVal)) ? localVal : {};
+                    const locTs = baseLocal.updatedAt ? new Date(baseLocal.updatedAt).getTime() : 0;
+                    const remTs = remoteVal.updatedAt ? new Date(remoteVal.updatedAt).getTime() : 0;
+                    if (locTs > remTs && locTs > 0) {
+                        this.syncCollectionToMongo(key);
+                    } else if (JSON.stringify(baseLocal) !== JSON.stringify({ ...baseLocal, ...remoteVal })) {
+                        this.data[key] = { ...baseLocal, ...remoteVal };
+                        changed = true;
+                    }
+                } else if (remoteVal === undefined && ((Array.isArray(localVal) && localVal.length > 0) || (!Array.isArray(localVal) && localVal))) {
+                    // Collezioni presenti solo in locale: inizializza MongoDB solo se mai sincronizzate
+                    if (!this._hasSyncedCollection(key)) {
+                        this.syncCollectionToMongo(key);
+                        this._markCollectionSynced(key);
+                    }
                 }
             });
 

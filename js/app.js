@@ -278,6 +278,9 @@ class AppController {
         this.setupLucideIcons();
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
+        if (window.atelierDB && typeof window.atelierDB.syncFromMongo === "function") {
+            window.atelierDB.syncFromMongo({ maxAgeMs: 8000 });
+        }
         if (moduleId === "biblioteca" && typeof window.syncBibliotecaFromServer === "function") {
             window.syncBibliotecaFromServer();
         }
@@ -11955,4 +11958,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (window.startNoleggioReminderScheduler) {
         window.startNoleggioReminderScheduler();
     }
+
+    const triggerBackgroundSync = () => {
+        if (document.hidden) return;
+        if (window.atelierDB && typeof window.atelierDB.syncFromMongo === "function") {
+            window.atelierDB.syncFromMongo({ maxAgeMs: 10000 });
+        }
+        if (window.appController && window.appController.activeModuleId === "biblioteca" && typeof window.syncBibliotecaFromServer === "function") {
+            window.syncBibliotecaFromServer();
+        }
+    };
+    window.addEventListener("focus", triggerBackgroundSync);
+    document.addEventListener("visibilitychange", triggerBackgroundSync);
 });

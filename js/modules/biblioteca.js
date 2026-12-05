@@ -584,34 +584,77 @@ window.syncBibliotecaFromServer = async function(showFeedback = false) {
         const data = await res.json();
         if (!data || !data.success || !Array.isArray(data.items)) return;
 
-        const localList = Array.isArray(window.atelierDB.data.biblioteca) ? window.atelierDB.data.biblioteca : [];
-        let changed = false;
-        let restoredCount = 0;
+        const db = window.atelierDB;
+        const localList = Array.isArray(db.data.biblioteca) ? db.data.biblioteca : [];
+        const localById = new Map(localList.filter(x => x && x.id).map(x => [x.id, x]));
+        const hasPendingDelete = typeof db.isPendingDelete === "function" ? (id) => db.isPendingDelete("biblioteca", id) : () => false;
+        const hasPendingUpsert = typeof db.isPendingUpsert === "function" ? (id) => db.isPendingUpsert("biblioteca", id) : () => false;
+
+        // Prima inizializzazione se il server è vuoto e non è mai stato sincronizzato
+        if (data.items.length === 0 && typeof db._hasSyncedCollection === "function" && !db._hasSyncedCollection("biblioteca")) {
+            if (localList.length > 0) {
+                await window.syncBibliotecaToServer();
+            }
+            if (typeof db._markCollectionSynced === "function") db._markCollectionSynced("biblioteca");
+            return;
+        }
+        if (typeof db._markCollectionSynced === "function") db._markCollectionSynced("biblioteca");
+
+        const merged = [];
+        const seenIds = new Set();
+        let addedCount = 0;
+        let removedCount = 0;
+        let needsServerSync = false;
 
         data.items.forEach(srvItem => {
             if (!srvItem || typeof srvItem !== "object") return;
-            const matchIdx = localList.findIndex(loc =>
-                (srvItem.id && loc.id === srvItem.id) ||
-                (srvItem.fileId && loc.fileId && loc.fileId === srvItem.fileId) ||
-                (srvItem.fileUrl && loc.fileUrl && loc.fileUrl === srvItem.fileUrl)
+            if (srvItem.id && hasPendingDelete(srvItem.id)) {
+                needsServerSync = true;
+                return;
+            }
+            if (srvItem.id) seenIds.add(srvItem.id);
+            const loc = (srvItem.id && localById.get(srvItem.id)) || localList.find(l =>
+                (srvItem.fileId && l.fileId && l.fileId === srvItem.fileId) ||
+                (srvItem.fileUrl && l.fileUrl && l.fileUrl === srvItem.fileUrl)
             );
-            if (matchIdx === -1) {
-                localList.push(srvItem);
-                changed = true;
-                restoredCount++;
+            if (!loc) {
+                merged.push(srvItem);
+                addedCount++;
+            } else if (srvItem.id && hasPendingUpsert(srvItem.id)) {
+                merged.push(loc);
+                needsServerSync = true;
             } else {
-                // Aggiorna eventuale fileUrl mancante o vecchio percorso /biblioteca_uploads/
-                const loc = localList[matchIdx];
-                if (!loc.fileUrl && srvItem.fileUrl) {
-                    loc.fileUrl = srvItem.fileUrl;
-                    changed = true;
-                }
+                const nextItem = { ...srvItem };
+                if (!nextItem.fileUrl && loc.fileUrl) nextItem.fileUrl = loc.fileUrl;
+                merged.push(nextItem);
             }
         });
 
+        // Mantieni SOLO eventuali elementi creati/modificati offline (pendingUpsert);
+        // gli altri assenti dal server sono stati eliminati sul server e vanno rimossi anche in locale.
+        localList.forEach(loc => {
+            if (!loc || typeof loc !== "object") return;
+            const alreadyInMerged = (loc.id && seenIds.has(loc.id)) ||
+                merged.some(m => (loc.fileId && m.fileId === loc.fileId) || (loc.fileUrl && m.fileUrl === loc.fileUrl));
+            if (alreadyInMerged) return;
+            if (loc.id && hasPendingUpsert(loc.id)) {
+                merged.unshift(loc);
+                needsServerSync = true;
+            } else {
+                removedCount++;
+            }
+        });
+
+        const changed = addedCount > 0 || removedCount > 0 || JSON.stringify(localList) !== JSON.stringify(merged);
+
         if (changed) {
-            window.atelierDB.data.biblioteca = localList;
-            window.atelierDB.saveData();
+            db.data.biblioteca = merged;
+            db._isSyncingFromRemote = true;
+            db.saveData();
+            db._isSyncingFromRemote = false;
+            if (window.appController && window.appController.updateHeaderStats) {
+                window.appController.updateHeaderStats();
+            }
             if (window.appController && window.appController.activeModuleId === "biblioteca") {
                 const container = document.getElementById("moduleContentContainer");
                 if (container && window.AppModules && window.AppModules.renderBiblioteca) {
@@ -619,16 +662,17 @@ window.syncBibliotecaFromServer = async function(showFeedback = false) {
                     window.appController.setupLucideIcons();
                 }
             }
-            if (restoredCount > 0) {
-                window.showToast(`📚 Ripristinati ${restoredCount} testi/volumi dall'archivio server!`);
+            if (addedCount > 0) {
+                window.showToast(`📚 Sincronizzati ${addedCount} nuovi testi/volumi dal server!`);
+            } else if (removedCount > 0) {
+                window.showToast(`📚 Rimossi ${removedCount} testi/volumi eliminati sul server.`);
             }
         } else if (showFeedback) {
             window.showToast("Biblioteca già sincronizzata con il server.");
         }
 
-        // Se il server aveva meno schede di quelle locali, allinea il server
-        if (localList.length > data.items.length) {
-            window.syncBibliotecaToServer();
+        if (needsServerSync) {
+            await window.syncBibliotecaToServer();
         }
     } catch (e) {
         // Modalità statica offline
