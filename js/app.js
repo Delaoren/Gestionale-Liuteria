@@ -930,66 +930,7 @@ window.openAddModal = function(collectionName) {
             </form>
         `;
     } else if (collectionName === 'magazzinoStrumenti') {
-        const rndCode = `VIO-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`;
-        formHTML = `
-            <form onsubmit="window.saveNewRecord(event, 'magazzinoStrumenti')">
-                <div class="form-row">
-                    <div class="form-group" style="flex:1;">
-                        <label>Codice Identificativo</label>
-                        <input type="text" id="f_str_codice" class="form-control" required value="${rndCode}">
-                    </div>
-                    <div class="form-group" style="flex:2;">
-                        <label>Nome Strumento</label>
-                        <input type="text" id="f_str_nome" class="form-control" required placeholder="Es. Violino Master 'La Fenice' Opus 45">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Tipologia</label>
-                        <select id="f_str_tipologia" class="form-control">
-                            <option value="Violino 4/4">Violino 4/4</option>
-                            <option value="Viola">Viola</option>
-                            <option value="Violoncello">Violoncello</option>
-                            <option value="Contrabbasso">Contrabbasso</option>
-                            <option value="Arco da Concerto">Arco da Concerto</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Modello</label>
-                        <input type="text" id="f_str_modello" class="form-control" placeholder="Es. Stradivari 1715 Cremonese">
-                    </div>
-                    <div class="form-group">
-                        <label>Anno Costruzione</label>
-                        <input type="number" id="f_str_anno" class="form-control" value="${new Date().getFullYear()}">
-                    </div>
-                    <div class="form-group">
-                        <label>Prezzo (€)</label>
-                        <input type="number" id="f_str_prezzo" class="form-control" value="16000">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group">
-                        <label>Stato Strumento</label>
-                        <select id="f_str_stato" class="form-control">
-                            <option value="Disponibile in Showroom">Disponibile in Showroom</option>
-                            <option value="In Prova presso Cliente">In Prova presso Cliente</option>
-                            <option value="Venduto">Venduto</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Certificato</label>
-                        <input type="text" id="f_str_certificato" class="form-control" value="Certificato di Autenticità Liuteria De Lorenzi">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>Vernice & Finitura</label>
-                    <input type="text" id="f_str_vernice" class="form-control" placeholder="Es. Olio di ambra e resine naturali colore ambrato dorato">
-                </div>
-                <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; margin-top:1rem;">
-                    <i data-lucide="music" class="lucide-music"></i> Registra Strumento Finito in Showroom
-                </button>
-            </form>
-        `;
+        formHTML = window.buildStrumentoModalForm(null);
     } else if (collectionName === 'media') {
         formHTML = window.buildMediaModalForm(null);
     } else if (collectionName === 'report') {
@@ -1288,19 +1229,33 @@ window.saveNewRecord = function(e, collectionName) {
         };
         window.atelierDB.addItem("magazzinoLegno", item);
     } else if (collectionName === 'magazzinoStrumenti') {
+        const editingId = document.getElementById("f_str_edit_id") ? document.getElementById("f_str_edit_id").value.trim() : "";
+        const openQrAfterSave = Boolean(document.getElementById("f_str_open_qr") && document.getElementById("f_str_open_qr").checked);
         const item = {
-            id: "str-" + Date.now(),
+            id: editingId || ("str-" + Date.now()),
             codice: document.getElementById("f_str_codice").value.trim() || `VIO-${Date.now().toString().slice(-4)}`,
             nome: document.getElementById("f_str_nome").value.trim(),
             tipologia: document.getElementById("f_str_tipologia").value || "Violino 4/4",
             modello: document.getElementById("f_str_modello").value.trim() || "Modello Classico",
             annoCostruzione: parseInt(document.getElementById("f_str_anno") ? document.getElementById("f_str_anno").value : new Date().getFullYear()) || new Date().getFullYear(),
             prezzo: parseFloat(document.getElementById("f_str_prezzo").value) || 15000,
+            proprietario: document.getElementById("f_str_proprietario") ? document.getElementById("f_str_proprietario").value.trim() : "",
             stato: document.getElementById("f_str_stato").value || "Disponibile in Showroom",
             certificato: document.getElementById("f_str_certificato").value.trim() || "Presente",
             vernice: document.getElementById("f_str_vernice").value.trim() || "Finitura tradizionale a olio"
         };
-        window.atelierDB.addItem("magazzinoStrumenti", item);
+        if (editingId) {
+            window.atelierDB.updateItem("magazzinoStrumenti", editingId, item);
+        } else {
+            window.atelierDB.addItem("magazzinoStrumenti", item);
+        }
+        if (openQrAfterSave) {
+            setTimeout(() => {
+                if (typeof window.openInstrumentQrModal === "function") {
+                    window.openInstrumentQrModal(item.id);
+                }
+            }, 60);
+        }
     } else if (collectionName === 'media') {
         const editingId = document.getElementById("f_med_edit_id") ? document.getElementById("f_med_edit_id").value.trim() : "";
         const existing = editingId ? window.atelierDB.getItem("media", editingId) : null;
@@ -2083,6 +2038,9 @@ window.prefillCertFromInstrument = function(val) {
         document.getElementById("f_cert_tipologiaStrumento").value = s.tipologia || "Violino 4/4";
         document.getElementById("f_cert_modello").value = s.modello || "";
         document.getElementById("f_cert_anno").value = String(s.annoCostruzione || new Date().getFullYear());
+        if (s.proprietario && document.getElementById("f_cert_destinatario")) {
+            document.getElementById("f_cert_destinatario").value = s.proprietario;
+        }
         document.getElementById("f_cert_etichetta").value = `Fabio De Lorenzi fecit anno Domini ${s.annoCostruzione || new Date().getFullYear()} — ${s.codice || ''}`;
         document.getElementById("f_cert_noteCons").value = `Strumento d'autore in perfetto stato di conservazione, integro in ogni sua parte originale. Vernice: ${s.vernice || 'tradizionale a olio'}.`;
         if ((s.tipologia || '').toLowerCase().includes('viola')) window.applyCertMeasurePreset('viola');
@@ -2135,6 +2093,429 @@ window.selectCertificatePreview = function(certId, scrollToPreview = false) {
             }
         }
     }
+};
+
+window.escapeStrHtml = function(val) {
+    return String(val == null ? "" : val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+};
+
+window.buildStrumentoModalForm = function(existingItem) {
+    const s = existingItem || {};
+    const rndCode = s.codice || `VIO-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`;
+    const clientsOptions = ((window.atelierDB && window.atelierDB.data.clienti) || [])
+        .map(cl => `<option value="${window.escapeStrHtml(cl.nome)}">`).join('');
+
+    const tipologie = ["Violino 4/4", "Viola", "Violoncello", "Contrabbasso", "Arco da Concerto"];
+    const stati = ["Disponibile in Showroom", "In Prova presso Cliente", "Venduto"];
+
+    return `
+        <form onsubmit="window.saveNewRecord(event, 'magazzinoStrumenti')">
+            <input type="hidden" id="f_str_edit_id" value="${window.escapeStrHtml(s.id || '')}">
+            <div class="form-row">
+                <div class="form-group" style="flex:1;">
+                    <label>Codice Identificativo</label>
+                    <input type="text" id="f_str_codice" class="form-control" required value="${window.escapeStrHtml(rndCode)}">
+                </div>
+                <div class="form-group" style="flex:2;">
+                    <label>Nome Strumento</label>
+                    <input type="text" id="f_str_nome" class="form-control" required value="${window.escapeStrHtml(s.nome || '')}" placeholder="Es. Violino Master 'La Fenice' Opus 45">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Tipologia</label>
+                    <select id="f_str_tipologia" class="form-control">
+                        ${tipologie.map(t => `<option value="${t}" ${s.tipologia === t ? 'selected' : ''}>${t}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Modello</label>
+                    <input type="text" id="f_str_modello" class="form-control" value="${window.escapeStrHtml(s.modello || '')}" placeholder="Es. Stradivari 1715 Cremonese">
+                </div>
+                <div class="form-group">
+                    <label>Anno Costruzione</label>
+                    <input type="number" id="f_str_anno" class="form-control" value="${s.annoCostruzione || new Date().getFullYear()}">
+                </div>
+                <div class="form-group">
+                    <label>Prezzo (€)</label>
+                    <input type="number" id="f_str_prezzo" class="form-control" value="${s.prezzo != null ? s.prezzo : 16000}">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Cliente / Proprietario</label>
+                    <input type="text" id="f_str_proprietario" list="str_clienti_list" class="form-control" value="${window.escapeStrHtml(s.proprietario || '')}" placeholder="Seleziona cliente o inserisci proprietario (opzionale)">
+                    <datalist id="str_clienti_list">${clientsOptions}</datalist>
+                </div>
+                <div class="form-group">
+                    <label>Stato Strumento</label>
+                    <select id="f_str_stato" class="form-control">
+                        ${stati.map(st => `<option value="${st}" ${s.stato === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Certificato</label>
+                    <input type="text" id="f_str_certificato" class="form-control" value="${window.escapeStrHtml(s.certificato || 'Certificato di Autenticità Liuteria De Lorenzi')}">
+                </div>
+                <div class="form-group">
+                    <label>Vernice & Finitura</label>
+                    <input type="text" id="f_str_vernice" class="form-control" value="${window.escapeStrHtml(s.vernice || '')}" placeholder="Es. Olio di ambra e resine naturali colore ambrato dorato">
+                </div>
+            </div>
+            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.85rem; color:var(--text-secondary); margin-top:0.4rem; cursor:pointer;">
+                <input type="checkbox" id="f_str_open_qr" ${!existingItem ? 'checked' : ''}>
+                <span>Genera subito il QR Code stampabile dopo il salvataggio</span>
+            </label>
+            <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; margin-top:0.9rem;">
+                <i data-lucide="music" class="lucide-music"></i> ${existingItem ? 'Salva Modifiche Strumento' : 'Registra Strumento Finito in Showroom'}
+            </button>
+        </form>
+    `;
+};
+
+window.openEditStrumentoModal = function(instrId) {
+    const s = window.atelierDB.getItem("magazzinoStrumenti", instrId);
+    if (!s) return;
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalContainer = modalOverlay && modalOverlay.querySelector(".modal-container");
+    if (modalContainer) modalContainer.style.maxWidth = "680px";
+
+    modalTitle.innerText = `Modifica Strumento — ${s.codice || s.nome}`;
+    modalBody.innerHTML = window.buildStrumentoModalForm(s);
+    modalOverlay.classList.add("active");
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+};
+
+window.openInstrumentDetailModal = function(instrId) {
+    const s = window.atelierDB.getItem("magazzinoStrumenti", instrId);
+    if (!s) return;
+
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalContainer = modalOverlay && modalOverlay.querySelector(".modal-container");
+    if (modalContainer) modalContainer.style.maxWidth = "720px";
+
+    const clienti = (window.atelierDB && window.atelierDB.data.clienti) || [];
+    const matchedClient = s.proprietario
+        ? clienti.find(c => (c.nome || "").trim().toLowerCase() === s.proprietario.trim().toLowerCase())
+        : null;
+
+    const qrSvg = (window.AtelierQRCode && typeof window.AtelierQRCode.renderSvg === "function")
+        ? window.AtelierQRCode.renderSvg(window.buildInstrumentQrPayload(s), { size: 132, margin: 3 })
+        : "";
+
+    const statusBadgeClass = s.stato === "Venduto" ? "badge-danger" : (s.stato === "In Prova presso Cliente" ? "badge-warning" : "badge-success");
+
+    modalTitle.innerText = `Scheda Strumento — ${s.codice || s.nome || ""}`;
+    modalBody.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:1rem;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:1rem 1.1rem;">
+                <div style="flex:1; min-width:240px;">
+                    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; margin-bottom:0.45rem;">
+                        <span class="badge badge-info">${window.escapeStrHtml(s.codice || "-")}</span>
+                        <span class="badge ${statusBadgeClass}">${window.escapeStrHtml(s.stato || "-")}</span>
+                        <span class="badge badge-gold">${window.escapeStrHtml(s.tipologia || "-")}</span>
+                    </div>
+                    <h3 style="font-family:var(--font-heading); color:#fff; font-size:1.35rem; margin:0 0 0.35rem 0;">${window.escapeStrHtml(s.nome || "-")}</h3>
+                    <div style="font-size:1.45rem; font-weight:800; color:var(--accent-gold); font-family:var(--font-heading);">
+                        € ${Number(s.prezzo || 0).toLocaleString("it-IT")}
+                    </div>
+                </div>
+                ${qrSvg ? `
+                    <div onclick="window.openInstrumentQrModal('${s.id}')" title="Clicca per ingrandire e stampare il QR Code" style="background:#ffffff; padding:8px; border-radius:10px; border:2px solid rgba(245,158,11,0.5); cursor:pointer; flex-shrink:0;">
+                        ${qrSvg}
+                    </div>
+                ` : ""}
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem;">
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.8rem 0.95rem;">
+                    <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:0.25rem;">Modello & Scuola</div>
+                    <div style="color:#fff; font-weight:600; font-size:0.92rem;">${window.escapeStrHtml(s.modello || "-")}</div>
+                </div>
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.8rem 0.95rem;">
+                    <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:0.25rem;">Anno di Costruzione</div>
+                    <div style="color:#fff; font-weight:600; font-size:0.92rem;">${window.escapeStrHtml(s.annoCostruzione || "-")}</div>
+                </div>
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.8rem 0.95rem;">
+                    <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:0.25rem;">Cliente / Proprietario</div>
+                    <div style="color:${s.proprietario ? '#fbbf24' : 'var(--text-secondary)'}; font-weight:600; font-size:0.92rem;">
+                        ${window.escapeStrHtml(s.proprietario || "Atelier / In Showroom")}
+                    </div>
+                    ${matchedClient ? `
+                        <div style="font-size:0.76rem; color:var(--text-muted); margin-top:0.2rem;">
+                            ${matchedClient.telefono ? `${window.escapeStrHtml(matchedClient.telefono)}` : ""}${matchedClient.telefono && matchedClient.email ? " &bull; " : ""}${matchedClient.email ? `${window.escapeStrHtml(matchedClient.email)}` : ""}
+                        </div>
+                    ` : ""}
+                </div>
+                <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.8rem 0.95rem;">
+                    <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:0.25rem;">Certificato</div>
+                    <div style="color:#fff; font-weight:600; font-size:0.92rem;">${window.escapeStrHtml(s.certificato || "-")}</div>
+                </div>
+            </div>
+
+            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.85rem 0.95rem;">
+                <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:0.25rem;">Vernice & Finitura</div>
+                <div style="color:var(--text-secondary); font-size:0.9rem; line-height:1.45;">${window.escapeStrHtml(s.vernice || "-")}</div>
+            </div>
+
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; justify-content:space-between; border-top:1px solid rgba(255,255,255,0.08); padding-top:0.85rem;">
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary" onclick="window.printInstrumentQr('${s.id}')">
+                        <i data-lucide="printer" class="lucide-printer"></i> Stampa QR Code
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="window.openCertificateForInstrument('${s.id}')">
+                        <i data-lucide="award" class="lucide-award"></i> Certificato
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="window.openEditStrumentoModal('${s.id}')">
+                        <i data-lucide="pencil" class="lucide-pencil"></i> Modifica
+                    </button>
+                </div>
+                <button type="button" class="btn btn-secondary" onclick="window.closeModal()">
+                    Chiudi
+                </button>
+            </div>
+        </div>
+    `;
+    modalOverlay.classList.add("active");
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+};
+
+window.buildInstrumentQrPayload = function(s) {
+    const lines = [
+        "LIUTERIA DE LORENZI",
+        `Codice: ${s.codice || "-"}`,
+        `Strumento: ${s.nome || "-"}`,
+        `Tipologia: ${s.tipologia || "-"}`,
+        `Modello: ${s.modello || "-"} (${s.annoCostruzione || "-"})`,
+        `Cliente/Proprietario: ${s.proprietario || "Atelier / Showroom"}`,
+        `Stato: ${s.stato || "-"}`,
+        `Prezzo: EUR ${Number(s.prezzo || 0).toLocaleString("it-IT")}`
+    ];
+    return lines.join("\n");
+};
+
+window.openInstrumentQrModal = function(instrId) {
+    const s = window.atelierDB.getItem("magazzinoStrumenti", instrId);
+    if (!s) return;
+    if (!window.AtelierQRCode || typeof window.AtelierQRCode.renderSvg !== "function") {
+        window.showToast("Modulo QR Code non caricato.");
+        return;
+    }
+
+    const payload = window.buildInstrumentQrPayload(s);
+    const svgHtml = window.AtelierQRCode.renderSvg(payload, { size: 220, margin: 4 });
+
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalContainer = modalOverlay && modalOverlay.querySelector(".modal-container");
+    if (modalContainer) modalContainer.style.maxWidth = "520px";
+
+    modalTitle.innerText = `QR Code Strumento — ${s.codice || ""}`;
+    modalBody.innerHTML = `
+        <div style="display:flex; flex-direction:column; align-items:center; text-align:center; gap:0.9rem;">
+            <div style="background:#ffffff; padding:14px; border-radius:12px; border:2px solid rgba(245,158,11,0.5); box-shadow:0 8px 24px rgba(0,0,0,0.35);">
+                ${svgHtml}
+            </div>
+            <div style="width:100%; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:0.85rem 1rem; text-align:left; font-size:0.85rem; line-height:1.5;">
+                <div style="font-weight:700; color:#fff; font-size:0.95rem; margin-bottom:0.25rem;">${window.escapeStrHtml(s.nome)}</div>
+                <div style="color:var(--text-secondary);"><strong>Codice:</strong> ${window.escapeStrHtml(s.codice)} &bull; <strong>Modello:</strong> ${window.escapeStrHtml(s.modello)} (${s.annoCostruzione})</div>
+                <div style="color:var(--text-secondary);"><strong>Cliente / Proprietario:</strong> <span style="color:#fbbf24;">${window.escapeStrHtml(s.proprietario || "Atelier / In Showroom")}</span></div>
+                <div style="color:var(--text-secondary);"><strong>Stato:</strong> ${window.escapeStrHtml(s.stato)}</div>
+            </div>
+            <div style="display:flex; gap:0.6rem; width:100%; justify-content:center;">
+                <button type="button" class="btn btn-primary" onclick="window.printInstrumentQr('${s.id}')" style="flex:1; justify-content:center;">
+                    <i data-lucide="printer" class="lucide-printer"></i> Stampa Etichetta QR Code
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="window.closeModal()">
+                    Chiudi
+                </button>
+            </div>
+        </div>
+    `;
+    modalOverlay.classList.add("active");
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+};
+
+window.printInstrumentQr = function(instrId) {
+    const s = window.atelierDB.getItem("magazzinoStrumenti", instrId);
+    if (!s) return;
+    if (!window.AtelierQRCode || typeof window.AtelierQRCode.renderSvg !== "function") {
+        window.showToast("Modulo QR Code non caricato.");
+        return;
+    }
+
+    const payload = window.buildInstrumentQrPayload(s);
+    const svgHtml = window.AtelierQRCode.renderSvg(payload, { size: 210, margin: 3 });
+
+    const printWin = window.open("", "_blank", "width=760,height=720");
+    if (!printWin) {
+        window.showToast("Abilita i pop-up nel browser per stampare il QR Code.");
+        return;
+    }
+
+    printWin.document.open();
+    printWin.document.write(`<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <title>QR Code ${window.escapeStrHtml(s.codice)} - ${window.escapeStrHtml(s.nome)} | Liuteria De Lorenzi</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 15mm;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #1a1815;
+            color: #111827;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .print-bar {
+            width: 100%;
+            background: #121620;
+            color: #fff;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(245,158,11,0.4);
+        }
+        .print-bar button {
+            cursor: pointer;
+            border-radius: 6px;
+            padding: 8px 14px;
+            font-weight: 700;
+            border: none;
+        }
+        .btn-print {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #000;
+        }
+        .btn-close {
+            background: rgba(255,255,255,0.12);
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.25) !important;
+        }
+        .sheet {
+            padding: 28px;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+        }
+        .qr-label-card {
+            background: #ffffff;
+            border: 2px solid #1f2937;
+            border-radius: 12px;
+            padding: 22px 26px;
+            width: 420px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+        }
+        .brand {
+            font-size: 13px;
+            letter-spacing: 2px;
+            font-weight: 800;
+            color: #92400e;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+        .code-pill {
+            display: inline-block;
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #f59e0b;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 12px;
+        }
+        .qr-box {
+            padding: 8px;
+            border: 1px solid #e5e7eb;
+            border-radius: 8px;
+            background: #fff;
+            margin-bottom: 14px;
+        }
+        .inst-name {
+            font-size: 17px;
+            font-weight: 800;
+            color: #111827;
+            margin-bottom: 8px;
+        }
+        .meta-table {
+            width: 100%;
+            border-top: 1px solid #e5e7eb;
+            padding-top: 10px;
+            text-align: left;
+            font-size: 12.5px;
+            line-height: 1.55;
+            color: #374151;
+        }
+        .meta-table strong {
+            color: #111827;
+        }
+        @media print {
+            body { background: #fff !important; }
+            .print-bar { display: none !important; }
+            .sheet { padding: 0 !important; }
+            .qr-label-card { box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="print-bar">
+        <div>
+            <strong style="color:#fbbf24;">LIUTERIA DE LORENZI</strong>
+            <span style="margin-left:10px; font-size:13px; color:#9ca3af;">Etichetta QR Code Strumento &bull; ${window.escapeStrHtml(s.codice)}</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <button class="btn-print" onclick="window.print()">Stampa Etichetta</button>
+            <button class="btn-close" onclick="window.close()">Chiudi</button>
+        </div>
+    </div>
+    <div class="sheet">
+        <div class="qr-label-card">
+            <div class="brand">Liuteria De Lorenzi</div>
+            <div class="code-pill">${window.escapeStrHtml(s.codice)}</div>
+            <div class="qr-box">${svgHtml}</div>
+            <div class="inst-name">${window.escapeStrHtml(s.nome)}</div>
+            <div class="meta-table">
+                <div><strong>Tipologia:</strong> ${window.escapeStrHtml(s.tipologia)}</div>
+                <div><strong>Modello:</strong> ${window.escapeStrHtml(s.modello)} (${window.escapeStrHtml(s.annoCostruzione)})</div>
+                <div><strong>Cliente / Proprietario:</strong> ${window.escapeStrHtml(s.proprietario || "Atelier / In Showroom")}</div>
+                <div><strong>Stato:</strong> ${window.escapeStrHtml(s.stato)}</div>
+                <div><strong>Prezzo:</strong> &euro; ${Number(s.prezzo || 0).toLocaleString("it-IT")}</div>
+            </div>
+        </div>
+    </div>
+    <script>
+        window.addEventListener("load", function() {
+            setTimeout(function() { window.print(); }, 350);
+        });
+    <\/script>
+</body>
+</html>`);
+    printWin.document.close();
 };
 
 window.openCertificateForInstrument = function(instrId) {

@@ -133,7 +133,7 @@
         { key: "costruzione", label: "Costruzione", icon: "hammer", fields: ["codice", "modello", "strumento", "legno", "note"] },
         { key: "restauro", label: "Restauro", icon: "wrench", fields: ["codice", "strumento", "proprietario", "diagnosi", "interventiPrevisti"] },
         { key: "magazzinoLegno", label: "Magazzino Legno", icon: "trees", fields: ["codice", "specie", "provenienza", "note"] },
-        { key: "magazzinoStrumenti", label: "Magazzino Strumenti", icon: "music", fields: ["codice", "nome", "tipologia", "modello"] },
+        { key: "magazzinoStrumenti", label: "Magazzino Strumenti", icon: "music", fields: ["codice", "nome", "tipologia", "modello", "proprietario"] },
         { key: "media", label: "Media", icon: "image", fields: ["titolo", "tipo", "categoria", "fileName", "descrizione"] },
         { key: "noleggio", label: "Noleggio", icon: "key-round", fields: ["cliente", "emailCliente", "strumento", "codiceStrumento", "periodoNoleggio", "note"] },
         { key: "calendarioAppuntamenti", label: "Calendario", icon: "calendar", fields: ["cliente", "tipo", "strumento", "data", "note"] },

@@ -1541,22 +1541,35 @@ window.AppModules = {
                 </div>
                 <div class="cards-subgrid">
                     ${items.map(item => `
-                        <div class="info-card">
+                        <div class="info-card" onclick="window.openInstrumentDetailModal('${item.id}')" style="cursor:pointer;" title="Clicca per aprire la scheda completa dello strumento">
                             <div style="display:flex; justify-content:space-between; margin-bottom:0.5rem;">
                                 <span class="badge badge-info">${item.codice}</span>
                                 <span class="badge ${item.stato === 'Venduto' ? 'badge-danger' : 'badge-success'}">${item.stato}</span>
                             </div>
                             <h3 style="font-family:var(--font-heading); color:#fff; font-size:1.2rem; margin-bottom:0.3rem;">${item.nome}</h3>
-                            <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.6rem;">Modello: <strong>${item.modello} (${item.annoCostruzione})</strong></p>
+                            <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.4rem;">Modello: <strong>${item.modello} (${item.annoCostruzione})</strong></p>
+                            <p style="font-size:0.82rem; color:var(--text-secondary); margin-bottom:0.4rem;">
+                                <strong>Cliente / Proprietario:</strong> ${item.proprietario ? `<span style="color:#fbbf24;">${item.proprietario}</span>` : '<span style="color:var(--text-muted);">Atelier / In Showroom</span>'}
+                            </p>
                             <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:1rem;"><strong>Vernice:</strong> ${item.vernice}</p>
                             
-                            <div style="display:flex; justify-content:space-between; align-items:center; border-top:1px solid rgba(255,255,255,0.06); padding-top:0.8rem;">
-                                <span style="font-size:1.3rem; font-weight:800; color:var(--accent-gold); font-family:var(--font-heading);">€ ${item.prezzo.toLocaleString()}</span>
-                                <div style="display:flex; gap:0.4rem;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; border-top:1px solid rgba(255,255,255,0.06); padding-top:0.8rem;" onclick="event.stopPropagation()">
+                                <span style="font-size:1.3rem; font-weight:800; color:var(--accent-gold); font-family:var(--font-heading);">€ ${Number(item.prezzo || 0).toLocaleString()}</span>
+                                <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                                    <button class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="window.openInstrumentDetailModal('${item.id}')" title="Apri scheda completa">
+                                        <i data-lucide="eye" class="lucide-eye"></i> Scheda
+                                    </button>
+                                    <button class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="window.openInstrumentQrModal('${item.id}')" title="Genera QR Code stampabile">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+                                        QR Code
+                                    </button>
                                     <button class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="window.openCertificateForInstrument('${item.id}')">
                                         <i data-lucide="award" class="lucide-award"></i> Certificato
                                     </button>
-                                    <button class="btn btn-secondary" style="padding:0.3rem 0.5rem; font-size:0.75rem; color:#ef4444;" onclick="window.deleteRecord('magazzinoStrumenti', '${item.id}', '${item.nome}')" title="Elimina strumento">
+                                    <button class="btn btn-secondary" style="padding:0.3rem 0.5rem; font-size:0.75rem;" onclick="window.openEditStrumentoModal('${item.id}')" title="Modifica strumento">
+                                        <i data-lucide="pencil" class="lucide-pencil"></i>
+                                    </button>
+                                    <button class="btn btn-secondary" style="padding:0.3rem 0.5rem; font-size:0.75rem; color:#ef4444;" onclick="window.deleteRecord('magazzinoStrumenti', '${item.id}', '${(item.nome || '').replace(/'/g, "\\'")}')" title="Elimina strumento">
                                         <i data-lucide="trash-2" class="lucide-trash-2"></i>
                                     </button>
                                 </div>

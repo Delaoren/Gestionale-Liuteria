@@ -542,6 +542,7 @@ const defaultData = {
             annoCostruzione: 2024,
             prezzo: 16500,
             stato: "Disponibile in Showroom",
+            proprietario: "",
             certificato: "Presente (Certificato di Autenticità Atelier)",
             vernice: "Olio di ambra colore ambrato dorato rossastro"
         },
@@ -554,6 +555,7 @@ const defaultData = {
             annoCostruzione: 2025,
             prezzo: 19000,
             stato: "In Prova presso Cliente",
+            proprietario: "",
             certificato: "Presente",
             vernice: "Spirito e resine naturali marrone scuro warm"
         },
@@ -566,6 +568,7 @@ const defaultData = {
             annoCostruzione: 2023,
             prezzo: 32000,
             stato: "Venduto",
+            proprietario: "Conservatorio di Milano",
             certificato: "Rilasciato a Conservatorio Milano",
             vernice: "Olio trasparente rosso melograno"
         }
