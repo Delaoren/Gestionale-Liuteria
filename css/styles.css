@@ -442,13 +442,21 @@ textarea::-webkit-scrollbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
     margin-bottom: 1.5rem;
 }
 
 .section-title-group {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+}
+
+.section-title-group .search-bar-wrapper {
+    flex: 0 1 280px;
+    min-width: 220px;
 }
 
 .section-title-group h3 {

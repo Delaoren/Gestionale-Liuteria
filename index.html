@@ -7,7 +7,7 @@
     <meta name="description" content="Gestionale professionale per botteghe di liuteria: gestione clienti, magazzino legni da risonanza, lavorazioni, restauro, contabilità e laboratorio con monitoraggio ambientale Home Assistant.">
     <!-- Lutherie Gold Violin Favicon -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f59e0b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 18V5l12-2v13'/><circle cx='6' cy='18' r='3'/><circle cx='18' cy='16' r='3'/></svg>">
-    <link rel="stylesheet" href="./css/styles.css?v=1.3.9">
+    <link rel="stylesheet" href="./css/styles.css?v=1.4.2">
     <!-- Lucide Icons Library (Local offline bundle) -->
     <script src="./js/lucide.min.js?v=1.2.1"></script>
 </head>
@@ -24,17 +24,6 @@
                 <p>Suite Gestionale Master</p>
             </div>
         </a>
-
-        <!-- Central Section: Search Input & Add Client Button -->
-        <div class="header-center-section">
-            <div class="search-bar-wrapper">
-                <i data-lucide="search" class="lucide-search"></i>
-                <input type="text" id="globalSearchInput" placeholder="Cerca app o modulo...">
-            </div>
-            <button class="btn btn-primary btn-add-client" onclick="window.openAddModal('clienti')" title="Aggiungi Nuovo Cliente">
-                <i data-lucide="user-plus" class="lucide-user-plus"></i> + Nuovo Cliente
-            </button>
-        </div>
 
         <!-- Right Section: Telemetry Ticker & Quick Actions Icons -->
         <div class="header-right-section">
@@ -119,6 +108,10 @@
                         <span class="badge-alphabetical">
                             <i data-lucide="arrow-down-a-z" class="lucide-arrow-down-a-z"></i> Ordine Alfabetico A-Z
                         </span>
+                        <div class="search-bar-wrapper">
+                            <i data-lucide="search" class="lucide-search"></i>
+                            <input type="text" id="globalSearchInput" placeholder="Cerca app o modulo...">
+                        </div>
                     </div>
                     <span style="font-size:0.85rem; color:var(--text-muted);">Totale 18 Moduli Integrati</span>
                 </div>
