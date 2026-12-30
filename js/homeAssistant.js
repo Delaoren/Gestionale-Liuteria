@@ -414,16 +414,21 @@ class HomeAssistantService {
      * Record telemetry reading in history
      */
     recordHistory(temp, humidity, status, emc) {
+        const now = Date.now();
         const emcVal = emc !== undefined ? emc : this.calculateEMC(temp, humidity);
+        if (window.AtelierClimateControl && typeof window.AtelierClimateControl.stepPidController === 'function') {
+            this.lastPidState = window.AtelierClimateControl.stepPidController(humidity, temp, now);
+        }
         this.history.unshift({
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            timestampMs: now,
+            time: new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
             temp,
             humidity,
             emc: emcVal,
             status,
             evaluation: this.evaluateClimate(temp, humidity)
         });
-        if (this.history.length > 20) {
+        if (this.history.length > 40) {
             this.history.pop();
         }
     }

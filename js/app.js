@@ -2657,6 +2657,99 @@ window.printCertificate = function(certId) {
 // TELEMETRY & CLIMATE INTEGRATION MODAL CONTROLS (MQTT / HOME ASSISTANT)
 // ==========================================================================
 
+// ==========================================================================
+// LABORATORIO: STABILIZZAZIONE IGROSCOPICA (DERIVATA) & CONTROLLO PID
+// ==========================================================================
+
+window.onLabWoodTypeChange = function(woodType) {
+    const thickEl = document.getElementById("f_lab_wood_thick");
+    if (!thickEl) return;
+    if (woodType === "blocco" && parseFloat(thickEl.value) <= 10) {
+        thickEl.value = "40";
+    } else if (woodType === "tavola" && parseFloat(thickEl.value) > 15) {
+        thickEl.value = "4";
+    }
+};
+
+window.saveLabWoodMonitorConfig = function(e) {
+    if (e) e.preventDefault();
+    if (!window.AtelierClimateControl) return;
+    const woodType = document.getElementById("f_lab_wood_type")?.value || "tavola";
+    const thicknessMm = parseFloat(document.getElementById("f_lab_wood_thick")?.value) || (woodType === "blocco" ? 40 : 4);
+    const targetEmc = parseFloat(document.getElementById("f_lab_wood_target")?.value) || 8.8;
+    window.AtelierClimateControl.saveWoodMonitor({ woodType, thicknessMm, targetEmc });
+    window.showToast("Parametri di stabilizzazione igroscopica aggiornati!");
+    if (window.appController && window.appController.activeModuleId === "laboratorio") {
+        window.appController.renderActiveModule();
+    }
+};
+
+window.addLabWoodSample = function(e) {
+    if (e) e.preventDefault();
+    if (!window.AtelierClimateControl) return;
+    const date = document.getElementById("f_lab_sample_date")?.value;
+    const emc = parseFloat(document.getElementById("f_lab_sample_emc")?.value);
+    if (!date || !Number.isFinite(emc)) return;
+    const cur = window.AtelierClimateControl.getWoodMonitor();
+    const samples = [...(cur.samples || []), { date, emc }];
+    window.AtelierClimateControl.saveWoodMonitor({ samples });
+    window.showToast(`Misura ${emc.toFixed(1)}% EMC registrata (${date}).`);
+    if (window.appController && window.appController.activeModuleId === "laboratorio") {
+        window.appController.renderActiveModule();
+    }
+};
+
+window.removeLabWoodSample = function(date, emc) {
+    if (!window.AtelierClimateControl) return;
+    const cur = window.AtelierClimateControl.getWoodMonitor();
+    let removed = false;
+    const samples = (cur.samples || []).filter(s => {
+        if (!removed && s.date === date && Number(s.emc) === Number(emc)) {
+            removed = true;
+            return false;
+        }
+        return true;
+    });
+    window.AtelierClimateControl.saveWoodMonitor({ samples });
+    if (window.appController && window.appController.activeModuleId === "laboratorio") {
+        window.appController.renderActiveModule();
+    }
+};
+
+window.saveLabPidConfig = function(e) {
+    if (e) e.preventDefault();
+    if (!window.AtelierClimateControl) return;
+    const cfg = {
+        targetHumidity: parseFloat(document.getElementById("f_pid_target_rh")?.value) || 50.0,
+        hysteresisBand: parseFloat(document.getElementById("f_pid_hyst")?.value) || 1.5,
+        minSwitchMinutes: parseInt(document.getElementById("f_pid_min_sw")?.value, 10) || 5,
+        kp: parseFloat(document.getElementById("f_pid_kp")?.value) || 4.5,
+        ki: parseFloat(document.getElementById("f_pid_ki")?.value) || 0.35,
+        kd: parseFloat(document.getElementById("f_pid_kd")?.value) || 12.0,
+        maxSlewPerStep: parseFloat(document.getElementById("f_pid_slew")?.value) || 15.0
+    };
+    window.AtelierClimateControl.savePidConfig(cfg);
+    if (window.haService && window.haService.lastReadings) {
+        window.AtelierClimateControl.stepPidController(window.haService.lastReadings.humidity, window.haService.lastReadings.temp, Date.now());
+    }
+    window.showToast("Configurazione PID & Isteresi salvata!");
+    if (window.appController && window.appController.activeModuleId === "laboratorio") {
+        window.appController.renderActiveModule();
+    }
+};
+
+window.resetLabPidConfig = function() {
+    if (!window.AtelierClimateControl) return;
+    window.AtelierClimateControl.savePidConfig(window.AtelierClimateControl.DEFAULT_PID_CONFIG);
+    if (window.haService && window.haService.lastReadings) {
+        window.AtelierClimateControl.stepPidController(window.haService.lastReadings.humidity, window.haService.lastReadings.temp, Date.now());
+    }
+    window.showToast("Parametri PID & Isteresi ripristinati ai valori di default.");
+    if (window.appController && window.appController.activeModuleId === "laboratorio") {
+        window.appController.renderActiveModule();
+    }
+};
+
 window.telemetryActiveTab = window.telemetryActiveTab || 'mqtt';
 
 window.switchTelemetryTab = function(tab) {

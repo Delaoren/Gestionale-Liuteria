@@ -1224,6 +1224,22 @@ window.AppModules = {
         // Wood EMC range 4% - 16% (target 8% - 9.8%)
         const emcPct = Math.min(100, Math.max(0, ((emcVal - 4) / 12) * 100));
 
+        // Calcolo Stima Stabilizzazione Igroscopica (Tavola / Blocco) + PID Isteresi Avanzata
+        const cc = window.AtelierClimateControl || null;
+        const woodCfg = cc ? cc.getWoodMonitor() : { woodType: 'tavola', label: 'Tavola Armonica', thicknessMm: 4, targetEmc: emcVal, toleranceEmc: 0.2, samples: [] };
+        const woodEst = cc ? cc.estimateWoodStabilization(woodCfg, emcVal) : {
+            woodType: 'tavola', label: 'Tavola Armonica', thicknessMm: 4, currentEmc: emcVal, targetEmc: emcVal,
+            deltaEmc: 0, toleranceEmc: 0.2, derivativePerDay: null, estimatedDays: 0,
+            stabilityStatus: 'STABILE', statusBadge: 'badge-success', usedModel: 'Fick', sampleCount: 0
+        };
+        const pidCfg = cc ? cc.getPidConfig() : { targetHumidity: 50, targetTemp: 21.5, hysteresisBand: 1.5, minSwitchMinutes: 5, kp: 4.5, ki: 0.35, kd: 12, maxSlewPerStep: 15 };
+        const pidLive = cc
+            ? (cc.getLastPidState() || cc.stepPidController(readings.humidity, readings.temp, Date.now()))
+            : { actuatorMode: 'STABILE', outputPct: 0, pTerm: 0, iTerm: 0, dTerm: 0, dRhDtPerHour: 0, rapidDriftAlert: false, error: 0, inDeadband: true };
+        const todayIso = new Date().toISOString().split('T')[0];
+        const pidModeColor = pidLive.actuatorMode === 'STABILE' ? 'var(--accent-emerald)' : (pidLive.actuatorMode === 'UMIDIFICAZIONE' ? 'var(--accent-cyan)' : 'var(--accent-gold)');
+        const pidModeBadge = pidLive.actuatorMode === 'STABILE' ? 'badge-success' : (pidLive.actuatorMode === 'UMIDIFICAZIONE' ? 'badge-info' : 'badge-warning');
+
         container.innerHTML = `
             <!-- Home Assistant Telemetry Center -->
             <div class="glass-panel" style="border: 1px solid var(--accent-cyan); box-shadow: 0 8px 32px rgba(6, 182, 212, 0.15);">
@@ -1346,6 +1362,179 @@ window.AppModules = {
                         <strong style="color:#fff; font-size:1rem; display:block; margin-bottom:0.2rem;">${evalObj.title} &bull; EMC Legno: ${emcVal.toFixed(1)}% (${emcEval.statusLabel || 'Equilibrio'})</strong>
                         <span style="font-size:0.85rem; color:var(--text-secondary);">${evalObj.description} &bull; ${emcEval.description} &bull; <em>${evalObj.tempNote}</em></span>
                     </div>
+                </div>
+            </div>
+
+            <!-- Stabilizzazione Igroscopica (Derivata) & Controllo PID a Isteresi Avanzata -->
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap:1.25rem;">
+                <!-- 1. Stima Tempo di Stabilizzazione Igroscopica (Tavola / Blocco) -->
+                <div class="glass-panel" style="margin-bottom:0; border:1px solid rgba(16, 185, 129, 0.35);">
+                    <div class="panel-header" style="margin-bottom:1rem;">
+                        <div class="panel-title" style="font-size:1.05rem; color:var(--accent-emerald);">
+                            <i data-lucide="trending-down" class="lucide-trending-down"></i>
+                            Stima Stabilizzazione Igroscopica (Derivata)
+                        </div>
+                        <span class="badge ${woodEst.statusBadge}">${woodEst.stabilityStatus}</span>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.65rem; margin-bottom:1rem;">
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Giorni Stimati</div>
+                            <div style="font-size:1.55rem; font-weight:800; color:#fff; font-family:var(--font-heading);">
+                                ${woodEst.estimatedDays === 0 ? '0 gg' : `${woodEst.estimatedDays} gg`}
+                            </div>
+                        </div>
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Derivata dM/dt</div>
+                            <div style="font-size:1.2rem; font-weight:700; color:var(--accent-cyan); font-family:var(--font-mono); margin-top:0.2rem;">
+                                ${woodEst.derivativePerDay !== null ? `${woodEst.derivativePerDay > 0 ? '+' : ''}${woodEst.derivativePerDay}%/g` : 'N/D'}
+                            </div>
+                        </div>
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Scarto EMC</div>
+                            <div style="font-size:1.2rem; font-weight:700; color:${Math.abs(woodEst.deltaEmc) <= woodEst.toleranceEmc ? 'var(--accent-emerald)' : 'var(--accent-gold)'}; font-family:var(--font-mono); margin-top:0.2rem;">
+                                ${woodEst.deltaEmc > 0 ? '+' : ''}${woodEst.deltaEmc}%
+                            </div>
+                        </div>
+                    </div>
+
+                    <p style="font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.85rem;">
+                        Modello: <strong style="color:#fff;">${woodEst.usedModel}</strong> &bull;
+                        Soglia stabilità reale: <code>&plusmn;${woodEst.toleranceEmc}% EMC</code> &bull;
+                        EMC attuale pezzo: <strong style="color:var(--accent-emerald);">${woodEst.currentEmc}%</strong> &rarr; Target: <strong>${woodEst.targetEmc}%</strong>
+                    </p>
+
+                    <form onsubmit="window.saveLabWoodMonitorConfig(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:0.6rem; margin-bottom:0.9rem;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.72rem;">Tipologia Pezzo</label>
+                            <select id="f_lab_wood_type" class="form-control" style="padding:0.42rem 0.6rem; font-size:0.82rem;" onchange="window.onLabWoodTypeChange(this.value)">
+                                <option value="tavola" ${woodCfg.woodType === 'tavola' ? 'selected' : ''}>Tavola Armonica</option>
+                                <option value="blocco" ${woodCfg.woodType === 'blocco' ? 'selected' : ''}>Blocco / Manico</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.72rem;">Spessore (mm)</label>
+                            <input type="number" step="0.5" min="1" id="f_lab_wood_thick" class="form-control" style="padding:0.42rem 0.6rem; font-size:0.82rem;" value="${woodCfg.thicknessMm}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.72rem;">Target EMC (%)</label>
+                            <input type="number" step="0.1" min="4" max="20" id="f_lab_wood_target" class="form-control" style="padding:0.42rem 0.6rem; font-size:0.82rem;" value="${woodCfg.targetEmc}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0; display:flex; align-items:flex-end;">
+                            <button type="submit" class="btn btn-secondary" style="width:100%; justify-content:center; padding:0.44rem 0.6rem; font-size:0.78rem;">
+                                Aggiorna Parametri
+                            </button>
+                        </div>
+                    </form>
+
+                    <form onsubmit="window.addLabWoodSample(event)" style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:flex-end; border-top:1px solid rgba(255,255,255,0.07); padding-top:0.8rem;">
+                        <div class="form-group" style="margin-bottom:0; flex:1; min-width:130px;">
+                            <label style="font-size:0.72rem;">Data Misura</label>
+                            <input type="date" id="f_lab_sample_date" class="form-control" style="padding:0.4rem 0.6rem; font-size:0.8rem;" value="${todayIso}" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0; width:110px;">
+                            <label style="font-size:0.72rem;">EMC Pezzo (%)</label>
+                            <input type="number" step="0.1" min="3" max="30" id="f_lab_sample_emc" class="form-control" style="padding:0.4rem 0.6rem; font-size:0.8rem;" placeholder="Es. 10.4" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary" style="padding:0.44rem 0.8rem; font-size:0.78rem;">
+                            <i data-lucide="plus" class="lucide-plus"></i> Registra Misura
+                        </button>
+                    </form>
+
+                    ${(woodCfg.samples || []).length > 0 ? `
+                        <div style="margin-top:0.75rem; max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:0.3rem;">
+                            ${[...woodCfg.samples].sort((a, b) => a.date.localeCompare(b.date)).map((smp, idx) => `
+                                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.03); padding:0.3rem 0.6rem; border-radius:6px; font-size:0.78rem;">
+                                    <span>📅 ${smp.date} &bull; <strong style="color:var(--accent-emerald);">${Number(smp.emc).toFixed(1)}% EMC</strong></span>
+                                    <button type="button" onclick="window.removeLabWoodSample('${smp.date}', ${smp.emc})" style="background:none; border:none; color:#ef4444; cursor:pointer; font-size:0.75rem;" title="Rimuovi misura">&times;</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : ''}
+                </div>
+
+                <!-- 2. Controllo a Isteresi Avanzato (Algoritmo PID) -->
+                <div class="glass-panel" style="margin-bottom:0; border:1px solid rgba(6, 182, 212, 0.35);">
+                    <div class="panel-header" style="margin-bottom:1rem;">
+                        <div class="panel-title" style="font-size:1.05rem; color:var(--accent-cyan);">
+                            <i data-lucide="sliders" class="lucide-sliders"></i>
+                            Controllo Isteresi Avanzato (PID Anti-Sbalzo)
+                        </div>
+                        <span class="badge ${pidModeBadge}">${pidLive.actuatorMode}</span>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.65rem; margin-bottom:0.85rem;">
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Uscita PID</div>
+                            <div style="font-size:1.45rem; font-weight:800; color:${pidModeColor}; font-family:var(--font-heading);">
+                                ${pidLive.outputPct > 0 ? '+' : ''}${pidLive.outputPct}%
+                            </div>
+                        </div>
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Derivata dRH/dt</div>
+                            <div style="font-size:1.15rem; font-weight:700; color:${pidLive.rapidDriftAlert ? '#ef4444' : 'var(--accent-cyan)'}; font-family:var(--font-mono); margin-top:0.2rem;">
+                                ${pidLive.dRhDtPerHour > 0 ? '+' : ''}${pidLive.dRhDtPerHour}%/h
+                            </div>
+                        </div>
+                        <div style="background:rgba(0,0,0,0.3); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem; text-align:center;">
+                            <div style="font-size:0.7rem; text-transform:uppercase; color:var(--text-muted);">Errore RH</div>
+                            <div style="font-size:1.15rem; font-weight:700; color:#fff; font-family:var(--font-mono); margin-top:0.2rem;">
+                                ${pidLive.error > 0 ? '+' : ''}${pidLive.error}%
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:8px; padding:0.55rem 0.8rem; font-size:0.76rem; color:var(--text-secondary); margin-bottom:0.85rem; display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.4rem;">
+                        <span><strong>P:</strong> ${pidLive.pTerm}</span>
+                        <span><strong>I:</strong> ${pidLive.iTerm}</span>
+                        <span><strong>D (anti-sbalzo):</strong> ${pidLive.dTerm}</span>
+                        <span><strong>Isteresi:</strong> &plusmn;${pidCfg.hysteresisBand}% RH</span>
+                    </div>
+
+                    ${pidLive.rapidDriftAlert ? `
+                        <div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:0.55rem 0.8rem; font-size:0.78rem; color:#fca5a5; margin-bottom:0.85rem;">
+                            ⚠️ Sbalzo igrometrico rapido rilevato (${pidLive.dRhDtPerHour}% RH/h): il termine derivativo PID e il limitatore di rampa stanno smorzando la variazione.
+                        </div>
+                    ` : ''}
+
+                    <form onsubmit="window.saveLabPidConfig(event)" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(115px, 1fr)); gap:0.55rem;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Target RH (%)</label>
+                            <input type="number" step="0.5" min="30" max="75" id="f_pid_target_rh" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.targetHumidity}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Isteresi (&plusmn;%)</label>
+                            <input type="number" step="0.1" min="0.2" max="5" id="f_pid_hyst" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.hysteresisBand}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Min Switch (m)</label>
+                            <input type="number" step="1" min="0" max="60" id="f_pid_min_sw" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.minSwitchMinutes}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Kp</label>
+                            <input type="number" step="0.1" min="0" max="50" id="f_pid_kp" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.kp}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Ki</label>
+                            <input type="number" step="0.05" min="0" max="10" id="f_pid_ki" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.ki}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Kd</label>
+                            <input type="number" step="0.5" min="0" max="100" id="f_pid_kd" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.kd}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label style="font-size:0.7rem;">Max Slew (%)</label>
+                            <input type="number" step="1" min="1" max="100" id="f_pid_slew" class="form-control" style="padding:0.38rem 0.55rem; font-size:0.8rem;" value="${pidCfg.maxSlewPerStep}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:0; display:flex; align-items:flex-end; gap:0.4rem; grid-column: 1 / -1;">
+                            <button type="submit" class="btn btn-primary" style="flex:1; justify-content:center; padding:0.45rem 0.75rem; font-size:0.78rem;">
+                                Salva Configurazione PID & Isteresi
+                            </button>
+                            <button type="button" class="btn btn-secondary" onclick="window.resetLabPidConfig()" style="padding:0.45rem 0.75rem; font-size:0.78rem;">
+                                Default
+                            </button>
+                        </div>
+                    </form>
                 </div>
             </div>
 
