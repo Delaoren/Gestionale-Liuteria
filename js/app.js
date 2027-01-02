@@ -183,6 +183,16 @@ const APPS = [
         borderColor: "#0284c7",
         desc: "Pianificazione post social, showcase delle ultime creazioni e interazione con la liuteria globale.",
         renderer: window.AppModules.renderSocial
+    },
+    {
+        id: "verniciatura",
+        name: "Verniciatura",
+        tag: "Vernici, Sottofondi & Pigmenti",
+        icon: "droplets",
+        color: "linear-gradient(135deg, rgba(217, 119, 6, 0.25), rgba(180, 83, 9, 0.45))",
+        borderColor: "#d97706",
+        desc: "Registro applicazioni vernici sugli strumenti in Costruzione: tipo vernice, numero mani, sottofondo, pigmento e data.",
+        renderer: window.AppModules.renderVerniciatura
     }
 ];
 
@@ -1042,6 +1052,8 @@ window.openAddModal = function(collectionName) {
         formHTML = window.buildCostiLaboratorioModalForm(null);
     } else if (collectionName === 'noleggio') {
         formHTML = window.buildNoleggioModalForm(null);
+    } else if (collectionName === 'verniciatura') {
+        formHTML = window.buildVerniciaturaModalForm(null);
     } else {
         // Generic fallback form
         formHTML = `
@@ -1519,6 +1531,30 @@ window.saveNewRecord = function(e, collectionName) {
                 window.checkAndSendNoleggio7DaysReminders(false);
             }
         }, 300);
+    } else if (collectionName === 'verniciatura') {
+        const editingId = document.getElementById("f_ver_edit_id") ? document.getElementById("f_ver_edit_id").value.trim() : "";
+        const costId = document.getElementById("f_ver_costruzioneId") ? document.getElementById("f_ver_costruzioneId").value : "";
+        const costruzioni = (window.atelierDB && window.atelierDB.data.costruzione) || [];
+        const matchedCost = costruzioni.find(c => c.id === costId);
+        const strumentoLabel = matchedCost ? `${matchedCost.opNumero} — ${matchedCost.modello}` : "Strumento in Costruzione";
+
+        const verObj = {
+            id: editingId || ("ver-" + Date.now()),
+            costruzioneId: costId,
+            strumentoLabel,
+            data: document.getElementById("f_ver_data")?.value || new Date().toISOString().split("T")[0],
+            tipoVernice: (document.getElementById("f_ver_tipoVernice")?.value || "").trim() || "Vernice tradizionale ad olio",
+            numeroMani: Math.max(1, parseInt(document.getElementById("f_ver_numeroMani")?.value, 10) || 1),
+            tipoSottofondo: (document.getElementById("f_ver_tipoSottofondo")?.value || "").trim() || "Sottofondo naturale",
+            pigmento: (document.getElementById("f_ver_pigmento")?.value || "").trim() || "Naturale / Non specificato",
+            note: (document.getElementById("f_ver_note")?.value || "").trim()
+        };
+
+        if (editingId) {
+            window.atelierDB.updateItem("verniciatura", editingId, verObj);
+        } else {
+            window.atelierDB.addItem("verniciatura", verObj);
+        }
     }
 
     window.closeModal();
@@ -2194,6 +2230,113 @@ window.openEditStrumentoModal = function(instrId) {
 
     modalTitle.innerText = `Modifica Strumento — ${s.codice || s.nome}`;
     modalBody.innerHTML = window.buildStrumentoModalForm(s);
+    modalOverlay.classList.add("active");
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+};
+
+window.buildVerniciaturaModalForm = function(existingItem, preselectedCostId) {
+    const v = existingItem || {};
+    const costruzioni = (window.atelierDB && window.atelierDB.data.costruzione) || [];
+    const selectedCostId = v.costruzioneId || preselectedCostId || (costruzioni[0] ? costruzioni[0].id : "");
+    const todayIso = new Date().toISOString().split("T")[0];
+    const esc = window.escapeStrHtml;
+
+    return `
+        <form onsubmit="window.saveNewRecord(event, 'verniciatura')">
+            <input type="hidden" id="f_ver_edit_id" value="${esc(v.id || '')}">
+            <div class="form-row">
+                <div class="form-group" style="flex:2;">
+                    <label>Strumento (dall'app Costruzione)</label>
+                    <select id="f_ver_costruzioneId" class="form-control" required ${costruzioni.length === 0 ? 'disabled' : ''}>
+                        ${costruzioni.length === 0
+                            ? '<option value="">-- Nessuno strumento presente in Costruzione --</option>'
+                            : costruzioni.map(c => `<option value="${esc(c.id)}" ${selectedCostId === c.id ? 'selected' : ''}>${esc(c.opNumero)} — ${esc(c.modello)}${c.committente ? ` (${esc(c.committente)})` : ''}</option>`).join('')
+                        }
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label>Data Applicazione</label>
+                    <input type="date" id="f_ver_data" class="form-control" required value="${esc(v.data || todayIso)}">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group" style="flex:2;">
+                    <label>Tipo di Vernice Applicata</label>
+                    <input type="text" id="f_ver_tipoVernice" list="ver_tipi_list" class="form-control" required value="${esc(v.tipoVernice || '')}" placeholder="Es. Vernice ad olio d'ambra e sandracca">
+                    <datalist id="ver_tipi_list">
+                        <option value="Vernice ad olio d'ambra e sandracca">
+                        <option value="Vernice ad olio di noce e colofonia">
+                        <option value="Vernice a spirito (gommalacca)">
+                        <option value="Vernice mista olio-resina cremonese">
+                        <option value="Vernice trasparente di finitura">
+                    </datalist>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label>Numero di Mani Applicate</label>
+                    <input type="number" id="f_ver_numeroMani" class="form-control" min="1" step="1" required value="${v.numeroMani != null ? v.numeroMani : 1}">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Tipo di Sottofondo Applicato</label>
+                    <input type="text" id="f_ver_tipoSottofondo" list="ver_sottofondi_list" class="form-control" required value="${esc(v.tipoSottofondo || '')}" placeholder="Es. Silicato di potassio / Caseina">
+                    <datalist id="ver_sottofondi_list">
+                        <option value="Silicato di potassio e colla animale diluita">
+                        <option value="Caseina e borace">
+                        <option value="Colla di pelle animale diluita">
+                        <option value="Propoli e gommalacca chiara">
+                        <option value="Vernice bianca (chiara d'uovo e gomma arabica)">
+                    </datalist>
+                </div>
+                <div class="form-group">
+                    <label>Pigmento</label>
+                    <input type="text" id="f_ver_pigmento" list="ver_pigmenti_list" class="form-control" required value="${esc(v.pigmento || '')}" placeholder="Es. Lacca di robbia, Terra di Siena">
+                    <datalist id="ver_pigmenti_list">
+                        <option value="Lacca di robbia (Madder Lake)">
+                        <option value="Lacca di robbia e terra di Siena bruciata">
+                        <option value="Sangue di drago">
+                        <option value="Bitume di Giudea">
+                        <option value="Aloe, curcuma e zafferano">
+                        <option value="Ocra gialla trasparente">
+                    </datalist>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Note di Applicazione / Essiccazione (Opzionale)</label>
+                <textarea id="f_ver_note" class="form-control" rows="2" placeholder="Es. Tempo di esposizione UV, diluizione, resa cromatica...">${esc(v.note || '')}</textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; margin-top:0.8rem;" ${costruzioni.length === 0 ? 'disabled' : ''}>
+                <i data-lucide="droplets" class="lucide-droplets"></i> ${existingItem ? 'Salva Modifiche Verniciatura' : 'Registra Verniciatura'}
+            </button>
+        </form>
+    `;
+};
+
+window.openEditVerniciaturaModal = function(verId) {
+    const v = window.atelierDB.getItem("verniciatura", verId);
+    if (!v) return;
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalContainer = modalOverlay && modalOverlay.querySelector(".modal-container");
+    if (modalContainer) modalContainer.style.maxWidth = "680px";
+
+    modalTitle.innerText = `Modifica Verniciatura — ${v.data || ""}`;
+    modalBody.innerHTML = window.buildVerniciaturaModalForm(v);
+    modalOverlay.classList.add("active");
+    if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+};
+
+window.openAddVerniciaturaForCostruzione = function(costId) {
+    const modalOverlay = document.getElementById("modalOverlay");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalBody = document.getElementById("modalBody");
+    const modalContainer = modalOverlay && modalOverlay.querySelector(".modal-container");
+    if (!modalOverlay || !modalTitle || !modalBody) return;
+    if (modalContainer) modalContainer.style.maxWidth = "680px";
+
+    modalTitle.innerText = "Nuova Verniciatura Strumento";
+    modalBody.innerHTML = window.buildVerniciaturaModalForm(null, costId);
     modalOverlay.classList.add("active");
     if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
 };

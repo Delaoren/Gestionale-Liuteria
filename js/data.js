@@ -914,7 +914,21 @@ const defaultData = {
         // 15. Mail (liuteriadelorenzi@gmail.com & info@liuteriadelorenzi.it)
         mail: [],
         // 16. Noleggio Strumenti
-        noleggio: []
+        noleggio: [],
+        // 17. Verniciatura (applicata agli strumenti in Costruzione)
+        verniciatura: [
+            {
+                id: "ver-1",
+                costruzioneId: "cost-1",
+                strumentoLabel: "Opus 42 — Violino Guarneri del Gesù 1742 'Lord Wilton'",
+                data: "2026-12-20",
+                tipoVernice: "Vernice ad olio d'ambra e sandracca",
+                numeroMani: 3,
+                tipoSottofondo: "Silicato di potassio e colla animale diluita",
+                pigmento: "Lacca di robbia e terra di Siena bruciata",
+                note: "Essiccazione in camera UV completata tra una mano e l'altra."
+            }
+        ]
     };
 
 const PENDING_OPS_KEY = 'atelier_liuteria_pending_ops_v1';
@@ -1048,6 +1062,9 @@ class DataStore {
                 }
                 if (!Array.isArray(parsed.noleggio)) {
                     parsed.noleggio = [];
+                }
+                if (!Array.isArray(parsed.verniciatura)) {
+                    parsed.verniciatura = [];
                 }
                 if (!parsed.liuteriaMaking || !parsed.liuteriaMaking.measurements) {
                     parsed.liuteriaMaking = JSON.parse(JSON.stringify(defaultData.liuteriaMaking));

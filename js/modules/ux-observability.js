@@ -138,6 +138,7 @@
         { key: "noleggio", label: "Noleggio", icon: "key-round", fields: ["cliente", "emailCliente", "strumento", "codiceStrumento", "periodoNoleggio", "note"] },
         { key: "calendarioAppuntamenti", label: "Calendario", icon: "calendar", fields: ["cliente", "tipo", "strumento", "data", "note"] },
         { key: "social", label: "Social", icon: "share-2", fields: ["titolo", "testo", "stato"] },
+        { key: "verniciatura", label: "Verniciatura", icon: "droplets", fields: ["strumentoLabel", "tipoVernice", "tipoSottofondo", "pigmento", "data", "note"] },
         { key: "mail", label: "Mail", icon: "mail", fields: ["subject", "fromName", "fromEmail", "snippet"] }
     ];
 

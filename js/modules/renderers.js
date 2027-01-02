@@ -3273,5 +3273,118 @@ window.AppModules = {
         } else {
             container.innerHTML = `<div class="glass-panel"><p>Inizializzazione client Mail...</p></div>`;
         }
+    },
+
+    // 17. Verniciatura (Registro applicazioni vernici, mani, sottofondi e pigmenti su strumenti in Costruzione)
+    renderVerniciatura: function(container) {
+        const allEntries = window.atelierDB.data.verniciatura || [];
+        const costruzioni = window.atelierDB.data.costruzione || [];
+        const costById = new Map(costruzioni.map(c => [c.id, c]));
+        const activeFilter = window.verniciaturaInstrumentFilter || "all";
+        const esc = window.escapeStrHtml || (v => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"));
+
+        const filtered = allEntries
+            .filter(item => activeFilter === "all" || item.costruzioneId === activeFilter)
+            .slice()
+            .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+
+        const totalMani = filtered.reduce((sum, it) => sum + (parseInt(it.numeroMani, 10) || 0), 0);
+        const coatedInstrumentsCount = new Set(allEntries.map(it => it.costruzioneId).filter(Boolean)).size;
+
+        container.innerHTML = `
+            <div class="glass-panel">
+                <div class="panel-header" style="flex-wrap:wrap; gap:1rem;">
+                    <div>
+                        <div class="panel-title">
+                            <i data-lucide="droplets" class="lucide-droplets" style="color: var(--accent-amber);"></i>
+                            Verniciatura Strumenti in Costruzione (${filtered.length})
+                        </div>
+                        <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:0.2rem;">
+                            Tracciamento di sottofondo, pigmenti, tipo di vernice e mani applicate sugli strumenti dell'app Costruzione.
+                        </p>
+                    </div>
+                    <div style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center;">
+                        <select class="form-control" style="width:auto; min-width:220px; padding:0.48rem 0.8rem; font-size:0.84rem;" onchange="window.verniciaturaInstrumentFilter = this.value; window.appController.renderActiveModule();">
+                            <option value="all" ${activeFilter === 'all' ? 'selected' : ''}>Tutti gli strumenti (${allEntries.length})</option>
+                            ${costruzioni.map(c => `<option value="${esc(c.id)}" ${activeFilter === c.id ? 'selected' : ''}>${esc(c.opNumero)} — ${esc(c.modello)}</option>`).join('')}
+                        </select>
+                        <button class="btn btn-primary" onclick="window.openAddModal('verniciatura')">
+                            <i data-lucide="plus" class="lucide-plus"></i> Nuova Verniciatura
+                        </button>
+                    </div>
+                </div>
+
+                <!-- KPI Verniciatura -->
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
+                    <div style="background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.28); border-radius:12px; padding:0.9rem 1rem;">
+                        <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-muted);">Applicazioni Registrate</div>
+                        <div style="font-size:1.6rem; font-weight:800; color:var(--accent-gold); font-family:var(--font-heading);">${filtered.length}</div>
+                    </div>
+                    <div style="background:rgba(6,182,212,0.08); border:1px solid rgba(6,182,212,0.28); border-radius:12px; padding:0.9rem 1rem;">
+                        <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-muted);">Mani Totali Applicate</div>
+                        <div style="font-size:1.6rem; font-weight:800; color:var(--accent-cyan); font-family:var(--font-heading);">${totalMani}</div>
+                    </div>
+                    <div style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.28); border-radius:12px; padding:0.9rem 1rem;">
+                        <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-muted);">Strumenti in Costruzione</div>
+                        <div style="font-size:1.6rem; font-weight:800; color:var(--accent-emerald); font-family:var(--font-heading);">${coatedInstrumentsCount} / ${costruzioni.length}</div>
+                    </div>
+                </div>
+
+                ${costruzioni.length > 0 ? `
+                    <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.07); border-radius:10px; padding:0.75rem 0.95rem; margin-bottom:1.25rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                        <span style="font-size:0.76rem; color:var(--text-muted); font-weight:700; text-transform:uppercase; margin-right:0.25rem;">Strumenti in Costruzione:</span>
+                        ${costruzioni.map(c => `
+                            <button type="button" class="btn btn-secondary" style="padding:0.28rem 0.65rem; font-size:0.75rem;" onclick="window.openAddVerniciaturaForCostruzione('${esc(c.id)}')" title="Aggiungi verniciatura per ${esc(c.opNumero)}">
+                                + ${esc(c.opNumero)} (${esc((c.modello || '').slice(0, 24))}${(c.modello || '').length > 24 ? '...' : ''})
+                            </button>
+                        `).join('')}
+                    </div>
+                ` : `
+                    <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:0.85rem 1rem; margin-bottom:1.25rem; font-size:0.84rem; color:#fcd34d;">
+                        Nessuno strumento presente nell'app <strong>Costruzione</strong>. Inserisci prima uno strumento in Costruzione per associarvi le schede di verniciatura.
+                    </div>
+                `}
+
+                ${filtered.length === 0 ? `
+                    <div style="text-align:center; padding:2.5rem 1rem; color:var(--text-muted); border:1px dashed rgba(255,255,255,0.12); border-radius:12px;">
+                        <p style="margin-bottom:0.8rem;">Nessuna registrazione di verniciatura trovata.</p>
+                        <button class="btn btn-primary" onclick="window.openAddModal('verniciatura')">
+                            <i data-lucide="plus" class="lucide-plus"></i> Registra Prima Verniciatura
+                        </button>
+                    </div>
+                ` : `
+                    <div class="cards-subgrid">
+                        ${filtered.map(item => {
+                            const linked = item.costruzioneId ? costById.get(item.costruzioneId) : null;
+                            const instTitle = linked ? `${linked.opNumero} — ${linked.modello}` : (item.strumentoLabel || "Strumento non collegato");
+                            const safeTitle = String(instTitle).replace(/'/g, "\\'");
+                            return `
+                                <div class="info-card">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.65rem; flex-wrap:wrap;">
+                                        <span class="badge badge-info">📅 ${esc(item.data || "-")}</span>
+                                        <span class="badge badge-gold">${parseInt(item.numeroMani, 10) || 1} ${parseInt(item.numeroMani, 10) === 1 ? 'Mano' : 'Mani'}</span>
+                                    </div>
+                                    <h3 style="font-family:var(--font-heading); color:#fff; font-size:1.08rem; margin-bottom:0.65rem;">${esc(instTitle)}</h3>
+                                    <div style="background:rgba(0,0,0,0.28); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:0.75rem 0.85rem; font-size:0.82rem; line-height:1.6; margin-bottom:0.85rem;">
+                                        <div><strong style="color:var(--accent-amber);">Tipo Vernice:</strong> <span style="color:#fff;">${esc(item.tipoVernice || "-")}</span></div>
+                                        <div><strong style="color:var(--accent-cyan);">Sottofondo:</strong> <span style="color:var(--text-secondary);">${esc(item.tipoSottofondo || "-")}</span></div>
+                                        <div><strong style="color:var(--accent-emerald);">Pigmento:</strong> <span style="color:var(--text-secondary);">${esc(item.pigmento || "-")}</span></div>
+                                        ${item.note ? `<div style="margin-top:0.35rem; color:var(--text-muted); font-size:0.78rem;"><em>Note: ${esc(item.note)}</em></div>` : ""}
+                                    </div>
+                                    <div style="display:flex; justify-content:flex-end; gap:0.45rem; border-top:1px solid rgba(255,255,255,0.06); padding-top:0.65rem;">
+                                        <button class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size:0.75rem;" onclick="window.openEditVerniciaturaModal('${esc(item.id)}')" title="Modifica verniciatura">
+                                            <i data-lucide="pencil" class="lucide-pencil"></i> Modifica
+                                        </button>
+                                        <button class="btn btn-secondary" style="padding:0.3rem 0.55rem; font-size:0.75rem; color:#ef4444;" onclick="window.deleteRecord('verniciatura', '${esc(item.id)}', '${safeTitle}')" title="Elimina verniciatura">
+                                            <i data-lucide="trash-2" class="lucide-trash-2"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `}
+            </div>
+        `;
     }
 };
